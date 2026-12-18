@@ -203,8 +203,10 @@ O script **só lê** a pasta de dados:
 
 Este repositório é possivelmente público, então **nenhum dado real mora aqui**.
 As fixtures dos testes são sintéticas: banco `999`, nomes inventados. O teste
-`sem_pii` falha se algum arquivo do skill passar a conter CPF, CNPJ ou um código
-de 47 dígitos que não comece com `999`.
+`sem_pii` é a guarda: falha se qualquer arquivo passar a conter CPF, CNPJ,
+código de barras de banco real (44 ou 47 dígitos, pontuado ou não), e-mail ou
+caminho de máquina de alguém (`C:\Users\...`, `/home/...`). Rodado na raiz do
+repositório, ele cobre também o `README.md` da raiz e os manifestos.
 
 ## Testes
 
