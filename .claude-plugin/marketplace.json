@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "skills-marketplace",
+  "description": "Skills do Claude Code mantidas por lucasmm96, uma pasta por skill e cada uma autocontida.",
+  "owner": {
+    "name": "lucasmm96"
+  },
+  "plugins": [
+    {
+      "name": "conferir-comprovantes",
+      "version": "1.0.0",
+      "description": "Confere deterministicamente pares boleto × comprovante numa pasta: código de barras, dígitos verificadores e valor. O script decide; o modelo só transcreve o que o OCR não deu conta.",
+      "category": "productivity",
+      "source": "./conferir-comprovantes"
+    }
+  ]
+}
