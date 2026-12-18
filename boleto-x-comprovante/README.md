@@ -1,4 +1,4 @@
-# conferir-comprovantes
+# boleto-x-comprovante
 
 Confere, de forma determinística, pares de boleto e comprovante numa pasta.
 Para cada `Parcela N - Boleto.<ext>` o script procura o
@@ -57,7 +57,7 @@ nativo, pelo Homebrew, pelo WinGet ou por `apt`. Se você instalou o Claude por
 Copie a pasta inteira para o diretório de skills:
 
 ```bash
-cp -r conferir-comprovantes ~/.claude/skills/
+cp -r boleto-x-comprovante ~/.claude/skills/
 ```
 
 No Windows, `~/.claude/skills` é `C:\Users\<você>\.claude\skills`.
@@ -68,13 +68,13 @@ falha no Windows.
 Ou, direto do marketplace deste repositório:
 
 ```
-/plugin install conferir-comprovantes --marketplace lucasmm96/skills-marketplace
+/plugin install lucasmm96 --marketplace lucasmm96/skills-marketplace
 ```
 
-Depois, no Claude Code:
+Instalado pelo marketplace, a invocação leva o prefixo do plugin:
 
 ```
-/conferir-comprovantes C:\caminho\da\pasta
+/lucasmm96:boleto-x-comprovante C:\caminho\da\pasta
 ```
 
 ## Uso

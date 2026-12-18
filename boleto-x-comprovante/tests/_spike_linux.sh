@@ -4,7 +4,7 @@
 #   docker run --rm \
 #     -v "/caminho/dos/dados:/dados:ro" \
 #     -v "/caminho/do/repo:/skill:ro" \
-#     node:20-bookworm bash /skill/conferir-comprovantes/tests/_spike_linux.sh
+#     node:20-bookworm bash /skill/boleto-x-comprovante/tests/_spike_linux.sh
 #
 # Não é um teste automatizado: serve para medir o tesseract contra o backend do
 # Windows, que é o que decide se o Linux sai de "experimental".
@@ -24,11 +24,11 @@ node --version
 
 echo
 echo "=== doctor ==="
-node /skill/conferir-comprovantes/scripts/conferir.mjs doctor
+node /skill/boleto-x-comprovante/scripts/conferir.mjs doctor
 
 echo
 echo "=== check (backend unix, pool 4) ==="
 inicio=$(date +%s)
-node /skill/conferir-comprovantes/scripts/conferir.mjs check /dados --backend unix --exit-zero
+node /skill/boleto-x-comprovante/scripts/conferir.mjs check /dados --backend unix --exit-zero
 fim=$(date +%s)
 echo "tempo total: $((fim - inicio)) s"

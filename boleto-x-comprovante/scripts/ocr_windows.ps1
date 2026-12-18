@@ -1,4 +1,4 @@
-﻿# ocr_windows.ps1 - Windows bridge for conferir-comprovantes.
+﻿# ocr_windows.ps1 - Windows bridge for boleto-x-comprovante.
 #
 # Reads a JSON job batch on stdin, writes a JSON result batch on stdout.
 # Everything goes through WinRT (Windows.Data.Pdf + Windows.Media.Ocr), so no

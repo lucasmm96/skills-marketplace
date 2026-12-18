@@ -7,11 +7,11 @@
   },
   "plugins": [
     {
-      "name": "conferir-comprovantes",
+      "name": "lucasmm96",
       "version": "1.0.0",
       "description": "Confere deterministicamente pares boleto × comprovante numa pasta: código de barras, dígitos verificadores e valor. O script decide; o modelo só transcreve o que o OCR não deu conta.",
       "category": "productivity",
-      "source": "./conferir-comprovantes"
+      "source": "./boleto-x-comprovante"
     }
   ]
 }

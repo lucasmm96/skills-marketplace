@@ -1,4 +1,4 @@
-# Referência — conferir-comprovantes
+# Referência — boleto-x-comprovante
 
 Carregado sob demanda. O `README.md` explica como instalar; aqui ficam os
 detalhes que só interessam quando algo precisa ser investigado.

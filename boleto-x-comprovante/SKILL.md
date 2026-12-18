@@ -1,12 +1,12 @@
 ---
-name: conferir-comprovantes
+name: boleto-x-comprovante
 description: Confere deterministicamente pares boleto × comprovante numa pasta (código de barras, dígitos verificadores e valor). Use quando o usuário apontar uma pasta com arquivos "Parcela N - Boleto" e "Parcela N - Comprovante" e pedir para conferir, auditar, checar ou bater os pagamentos.
 disable-model-invocation: true
 effort: low
 allowed-tools: Read, Bash(node "${CLAUDE_SKILL_DIR}/scripts/conferir.mjs":*), PowerShell(node "${CLAUDE_SKILL_DIR}/scripts/conferir.mjs":*)
 ---
 
-# Conferir comprovantes
+# Boleto × comprovante
 
 Um script decide; você só entra no que o script não conseguiu ler.
 
