@@ -12,9 +12,10 @@ import { imprimirLinha, montarLinha } from './fixtures/sintetico.mjs';
  * pode carregar dado de pessoa real — CPF, CNPJ, código de barras de banco real
  * (44 ou 47 dígitos, pontuado ou não), e-mail ou caminho de máquina de alguém.
  *
- * Quando a guarda roda dentro do repositório completo (há um .claude-plugin na
- * pasta de cima), a varredura sobe e cobre a raiz — README e manifestos
- * incluídos. Instalada como skill avulsa, fica na pasta do skill.
+ * Quando a guarda roda dentro do repositório completo (há um
+ * .claude-plugin/marketplace.json em algum ancestral), a varredura sobe até a
+ * raiz do marketplace e cobre README e manifestos. Instalada como skill avulsa,
+ * fica na pasta do skill.
  *
  * As expressões com dígitos são montadas por concatenação e os exemplos do
  * autoteste são construídos em tempo de execução de propósito: escritos
@@ -22,11 +23,18 @@ import { imprimirLinha, montarLinha } from './fixtures/sintetico.mjs';
  */
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PAI = path.resolve(RAIZ, '..');
-const TEM_MARKETPLACE_ACIMA = await fs
-  .access(path.join(PAI, '.claude-plugin', 'marketplace.json'))
-  .then(() => true, () => false);
-const RAIZ_VARREDURA = TEM_MARKETPLACE_ACIMA ? PAI : RAIZ;
+
+async function raizDoMarketplace(inicio) {
+  for (let atual = inicio; ; atual = path.dirname(atual)) {
+    const tem = await fs
+      .access(path.join(atual, '.claude-plugin', 'marketplace.json'))
+      .then(() => true, () => false);
+    if (tem) return atual;
+    if (path.dirname(atual) === atual) return RAIZ;
+  }
+}
+
+const RAIZ_VARREDURA = await raizDoMarketplace(path.dirname(RAIZ));
 
 const SEPARADORES = String.raw`[.\-\s]`;
 const RE_CPF = new RegExp(String.raw`\b\d{3}${SEPARADORES}\d{3}${SEPARADORES}\d{3}${SEPARADORES}\d{2}\b`, 'g');
