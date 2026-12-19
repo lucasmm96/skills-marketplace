@@ -8,8 +8,11 @@ os detalhes para quando algo precisa ser investigado.
 ```
 pdf.mjs imagem <img1> [img2...] -o saida.pdf [--natural] [--margem MM] [--dpi N]
      [--sobrescrever] [--exit-zero]
-pdf.mjs mesclar <a.pdf> <b.pdf> [...] -o saida.pdf [--sobrescrever] [--exit-zero]
-pdf.mjs listar <pasta> [--tudo | --imagens | --pdfs]
+pdf.mjs mesclar <a.pdf> <img.jpg> [...] -o saida.pdf [--natural] [--margem MM] [--dpi N]
+     [--sobrescrever] [--exit-zero]
+pdf.mjs pasta <pasta> -o saida.pdf [--ignorar-outros] [--natural] [--margem MM] [--dpi N]
+     [--sobrescrever] [--exit-zero]
+pdf.mjs listar <pasta> [outra pasta...] [--tudo | --imagens | --pdfs] [--com-tipo]
 pdf.mjs ordenar <arq1> [arq2...]
 pdf.mjs doctor
 ```
@@ -19,26 +22,51 @@ pdf.mjs doctor
   imagem encaixada preservando proporção, centralizada, margem `--margem`
   (padrão 10 mm). Com `--natural`, página `px * 72 / dpi` (dpi padrão 72).
   `--dpi` sem `--natural` e `--margem` com `--natural` são erro de uso.
-- `mesclar`: páginas de cada arquivo na ordem dos argumentos. Entradas
+- `mesclar`: páginas de cada entrada na ordem dos argumentos. Entrada com
+  assinatura de JPEG/PNG vira uma página, com as mesmas regras do `imagem`, em
+  memória (nenhum temporário); o resto é lido como PDF. Por isso entradas só de
+  PDF se comportam exatamente como antes, inclusive nos erros: o que não tem
+  assinatura de imagem continua sendo tratado como PDF. Entradas
   repetidas são permitidas (viram páginas repetidas com objetos próprios).
-- `listar`: arquivos regulares da pasta indicada (não entra em subpastas),
+  `--natural`, `--dpi` e `--margem` valem só para as imagens e são erro de uso
+  quando nenhuma entrada é imagem.
+- `pasta`: um PDF só com os arquivos regulares da pasta indicada (não entra em
+  subpastas), em ordem alfabética, intercalando imagens e PDFs pelo nome do
+  arquivo original. Imagem vira uma página (regras do `imagem`); PDF contribui
+  com todas as suas páginas, na ordem em que já estão. Arquivo que não é imagem
+  nem PDF é erro `ARQUIVO_NAO_SUPORTADO` com a lista completa; com
+  `--ignorar-outros` ele fica de fora e é listado na saída. Pasta sem nada
+  aproveitável é erro de uso. `--natural`, `--dpi` e `--margem` valem só para as
+  imagens. Toda a pasta conta como entrada: saída que já existe dentro da
+  pasta é `SAIDA_IGUAL_ENTRADA`, mesmo com `--sobrescrever` — salve fora da
+  pasta, ou num nome que ainda não existe dentro dela. Se houver subpastas, um
+  aviso vai para stderr (a saída padrão não muda). Ver "Pasta → PDF único".
+- `listar`: arquivos regulares das pastas indicadas (não entra em subpastas),
   caminhos absolutos, um por linha, já em ordem alfabética; pasta vazia ou
   sem correspondência imprime nada e sai 0. `--tudo` (padrão) lista todos;
-  `--imagens` mantém JPEG/PNG reconhecidos pelos magic bytes; `--pdfs` mantém
-  arquivos com `%PDF-` nos primeiros 1024 bytes (mesma regra do leitor). Só o
-  cabeçalho de cada arquivo é lido (até 1024 bytes). Não aceita `-o`,
-  `--natural`, `--dpi`, `--margem` nem `--sobrescrever`; filtros diferentes
-  juntos (`--imagens --pdfs`) são erro de uso. Falha de leitura de um arquivo
+  `--imagens` mantém os de tipo `IMG` e `--pdfs` os de tipo `PDF` (ver
+  "Classificação por conteúdo"). Só o cabeçalho de cada arquivo é lido (até
+  1024 bytes). Não aceita `-o`, `--natural`, `--dpi`, `--margem`,
+  `--sobrescrever` nem `--ignorar-outros`; filtros diferentes juntos
+  (`--imagens --pdfs`) são erro de uso. Falha de leitura de um arquivo
   é `ERRO_IO` com o caminho, não é omitida em silêncio.
+  - `--com-tipo` põe o tipo antes de cada caminho: `IMG <caminho>`,
+    `PDF <caminho>`, `OUTRO <caminho>`. A listagem padrão continua sendo só a
+    lista de caminhos; `--com-tipo` acrescenta o tipo e nada mais.
+  - Com mais de uma pasta, cada grupo vem sob o cabeçalho `## <pasta>` (inclusive
+    pasta vazia); com uma pasta só não há cabeçalho e a saída é a de sempre.
+  - Se a pasta tem subpastas, sai em stderr uma linha `Aviso: N subpastas
+    ignoradas em <pasta> (o comando não entra em subpastas): <nomes>` (até 20
+    nomes; o resto é resumido em `… e mais N`). O stdout não muda.
 - `ordenar`: imprime os argumentos em ordem alfabética, um por linha, sem
   tocar em arquivos nem validar existência. Usa `Intl.Collator` pt-BR
   (`numeric: true`, `sensitivity: 'base'`) com desempate por code unit:
   caixa e acento não mudam a ordem principal, números são naturais (`2` antes
   de `10`) e o resultado não depende da ordem de leitura da pasta. Não aceita
   opções além de `--` (fim das opções) e `--exit-zero`.
-- `-o/--saida` obrigatório em `imagem` e `mesclar`. Sem `--sobrescrever`,
-  saída existente é recusada. Saída igual a qualquer entrada é sempre recusada.
-  `--` encerra as opções.
+- `-o/--saida` obrigatório em `imagem`, `mesclar` e `pasta`. Sem
+  `--sobrescrever`, saída existente é recusada. Saída igual a qualquer entrada
+  é sempre recusada. `--` encerra as opções.
 - `--exit-zero` faz erro de entrada (código 1) sair 0; erro de uso/ambiente
   continua 3.
 
@@ -73,6 +101,71 @@ pdf.mjs doctor
 | `SAIDA_IGUAL_ENTRADA` | CLI | saída aponta para uma entrada |
 | `ERRO_IO` | CLI | falha ao ler/gravar/renomear |
 | `VERIFICACAO_FALHOU` | CLI | saída gerada não passou no reparse |
+| `ARQUIVO_NAO_SUPORTADO` | pasta | arquivo da pasta não é imagem (JPEG/PNG) nem PDF; a mensagem lista todos, com a dica de usar `--ignorar-outros` |
+
+Em `mesclar` e `pasta`, um erro de conteúdo vem com o nome do arquivo de origem
+(`PDF_INVALIDO: quebrado.pdf: …`, `PNG_INVALIDO: quebrada.png: …`). Os códigos
+de imagem (`JPEG_*`, `PNG_*`) também aparecem ali quando uma entrada com
+assinatura de imagem tem o corpo inválido; isso é erro, nunca é tratado como
+`OUTRO`.
+
+## Classificação por conteúdo
+
+`listar --com-tipo`, os filtros do `listar`, `mesclar` e `pasta` usam a mesma
+regra (`classificarConteudo`), aplicada só no começo do arquivo (até 1024
+bytes). A extensão nunca decide.
+
+| Tipo | Regra | Quem aceita |
+|---|---|---|
+| `IMG` | assinatura de JPEG (`FF D8 FF`) ou de PNG no primeiro byte | `imagem`, `mesclar`, `pasta` |
+| `PDF` | `%PDF-` nos primeiros 1024 bytes, sem assinatura de imagem antes | `mesclar`, `pasta` |
+| `OUTRO` | nenhum dos dois | ninguém; `pasta` só dispensa com `--ignorar-outros` |
+
+- A assinatura de imagem vale mais que o cabeçalho de PDF: um arquivo que começa
+  como JPEG ou PNG é imagem mesmo que traga `%PDF-` em seguida. Assim o que
+  `--imagens` lista é exatamente o que `imagem` aceita, e o que `--pdfs` lista
+  é exatamente o que `mesclar` e `pasta` leem como PDF.
+- O tipo diz o que o arquivo **parece**. O conteúdo só é validado quando
+  `imagem`, `mesclar` ou `pasta` abrem o arquivo de verdade.
+- `listar` sem `--com-tipo` e com o filtro padrão não abre nenhum arquivo.
+
+## Ordem alfabética
+
+A chave é o **nome do arquivo original, com a extensão**, comparada com
+`Intl.Collator` pt-BR (`numeric: true`, `sensitivity: 'base'`) e desempate por
+code unit. Na prática, numa pasta:
+
+- caixa e acento não mudam a ordem principal e números são naturais
+  (`Parcela 2` antes de `Parcela 10`);
+- quando o nome-base é o mesmo, a extensão decide pela ordem alfabética:
+  `nota.jpg` < `nota.pdf` < `nota.png`;
+- nomes que só diferem em caixa (`foto.JPG` e `foto.jpg`) empatam e são
+  desempatados por code unit (maiúsculas antes).
+
+A comparação é feita sobre o caminho absoluto, mas como os arquivos de uma
+pasta dividem o mesmo diretório o resultado equivale a ordenar pelos nomes.
+
+## Pasta → PDF único
+
+O comando `pasta` segue estes passos, parando no primeiro erro:
+
+1. **Valida os argumentos**: uma pasta só, `-o` obrigatório, opções de imagem
+   coerentes (`--dpi` exige `--natural`; `--margem` não vale com `--natural`).
+   Não aceita filtros (`--tudo`/`--imagens`/`--pdfs`) nem `--com-tipo`.
+2. **Lista e classifica** os arquivos regulares da pasta pelo conteúdo, em ordem
+   alfabética. Subpastas ficam de fora e geram o aviso em stderr.
+3. **Valida a saída**: diretório existe, saída não existe (ou `--sobrescrever`),
+   saída não é nenhum arquivo da pasta.
+4. **Recusa o que não é imagem nem PDF** (`ARQUIVO_NAO_SUPORTADO`), a menos que
+   se use `--ignorar-outros`. Se não sobrar nada, é erro de uso.
+5. **Lê, converte e mescla**: cada imagem vira uma página em memória e entra na
+   mesma mesclagem dos PDFs, na ordem alfabética total.
+6. **Verifica e grava**: relê a saída, confere a contagem de páginas e grava por
+   rename atômico. O relatório usa os nomes dos arquivos originais.
+
+Não há intermediários: o único temporário é o da própria gravação, no diretório
+da saída, apagado em seguida. O relatório tem uma linha por arquivo, na ordem
+em que viraram páginas, e — com `--ignorar-outros` — a lista dos dispensados.
 
 ## Imagem → PDF
 
@@ -174,6 +267,15 @@ pdf.mjs doctor
   datas, IDs ou nomes de arquivo. Verificação: a saída é relida com o próprio
   leitor e a contagem de páginas é conferida antes do rename.
 
+### Imagens na mesclagem
+
+Em `mesclar` e `pasta`, uma entrada com assinatura de JPEG/PNG vira um PDF de
+uma página **em memória**, montado por `pdfDeImagens` com as mesmas opções de
+geometria do comando `imagem`, e entra na mesclagem como qualquer outro
+documento. A página resultante é a que `imagem` criaria — mesma caixa, mesmo
+conteúdo de desenho, mesmo XObject e `/SMask` —, só com os números de objeto
+renumerados. Nenhum arquivo intermediário é escrito.
+
 ### O que fica de fora
 
 Catálogo antigo, sumário/bookmarks, anexos, formulários, assinaturas,
@@ -182,9 +284,11 @@ ficam sem ação/destino. Se o PDF de entrada tinha criptografia, é recusado.
 
 ## Arquivos de apoio
 
-- `scripts/pdf.mjs` — o CLI (`imagem`, `mesclar`, `listar`, `ordenar`,
-  `doctor`).
-- `scripts/lib/arquivos.mjs` — ordenação pt-BR e listagem por conteúdo.
+- `scripts/pdf.mjs` — o CLI (`imagem`, `mesclar`, `pasta`, `listar`,
+  `ordenar`, `doctor`).
+- `scripts/lib/arquivos.mjs` — ordenação pt-BR, classificação por conteúdo
+  (`classificarConteudo`) e listagem de pasta (`inspecionarPasta`,
+  `listarArquivos`).
 - `scripts/lib/erros.mjs` — `ErroPdf` e `ErroUso` com código estável.
 - `scripts/lib/png.mjs` — CRC32, filtros/preditor PNG e decodificação de PNG.
 - `scripts/lib/imagem.mjs` — sniff, JPEG/Exif, PNG normalizado e geometria.
@@ -192,5 +296,6 @@ ficam sem ação/destino. Se o PDF de entrada tinha criptografia, é recusado.
   clássica e `pdfDeImagens`.
 - `scripts/lib/leitura_pdf.mjs` — lexer/parser, xref, object streams, árvore de
   páginas.
-- `scripts/lib/mesclar.mjs` — cópia transitiva, saneamento e `mesclarPdfs`.
+- `scripts/lib/mesclar.mjs` — cópia transitiva, saneamento, `mesclarPdfs` e
+  `juntarPdfsEImagens` (PDFs com imagens, sem temporários).
 - `tests/fixtures/sintetico.mjs` — geradores de PNG/JPEG/PDF sintéticos.
