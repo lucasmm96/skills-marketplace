@@ -359,6 +359,17 @@ export function lerObjetoEm(buf, offset, opcoes = {}) {
 
 // ------------------------------------------------------------- documento
 
+const CABECALHO_PDF = Buffer.from('%PDF-');
+
+/**
+ * Mesma regra de cabeçalho do leitor: `%PDF-` nos primeiros 1024 bytes.
+ * @param {Buffer} buf
+ */
+export function temCabecalhoPdf(buf) {
+  const limite = Math.min(buf.length, 1024);
+  return buf.subarray(0, limite).indexOf(CABECALHO_PDF) >= 0;
+}
+
 export class DocumentoPdf {
   constructor(buf) {
     this.buf = buf;
@@ -373,9 +384,8 @@ export class DocumentoPdf {
   }
 
   lerCabecalho() {
-    const cabecalho = Buffer.from('%PDF-');
     const limite = Math.min(this.buf.length, 1024);
-    const indice = this.buf.subarray(0, limite).indexOf(cabecalho);
+    const indice = this.buf.subarray(0, limite).indexOf(CABECALHO_PDF);
     if (indice < 0) throw new ErroPdf('PDF_INVALIDO', 'arquivo sem cabeçalho %PDF-');
     const achado = /^%PDF-(\d\.\d)/.exec(this.buf.subarray(indice, indice + 8).toString('latin1'));
     this.versao = achado ? achado[1] : '1.7';

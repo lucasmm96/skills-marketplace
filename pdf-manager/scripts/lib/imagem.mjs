@@ -13,10 +13,17 @@ const ASSINATURA_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x
 
 export const A4 = { largura: 595.276, altura: 841.89 };
 
-/** @returns {'jpeg'|'png'} */
-export function identificar(buf) {
+/** @returns {'jpeg'|'png'|null} Formato reconhecido pelo conteúdo, ou null. */
+export function detectarFormato(buf) {
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpeg';
   if (buf.length >= 8 && buf.subarray(0, 8).equals(ASSINATURA_PNG)) return 'png';
+  return null;
+}
+
+/** @returns {'jpeg'|'png'} */
+export function identificar(buf) {
+  const formato = detectarFormato(buf);
+  if (formato) return formato;
   throw new ErroPdf(
     'FORMATO_NAO_SUPORTADO',
     'formato de imagem não suportado: aceito só JPEG e PNG (identificados pelo conteúdo, não pela extensão)',
