@@ -197,3 +197,81 @@ test('doctor passa no auto-teste', () => {
   assert.match(r.stdout, /Auto-teste: imagem→PDF OK · mesclagem OK/);
   assert.match(r.stdout, /nada a instalar/);
 });
+
+test('listar: um caminho absoluto por linha, ordenado, e filtros por conteúdo', async () => {
+  const dir = await pastaTemporaria();
+  try {
+    await fs.writeFile(path.join(dir, 'b.png'), png());
+    await fs.writeFile(path.join(dir, 'a.jpg'), montarJpeg({ largura: 8, altura: 6 }));
+    await fs.writeFile(path.join(dir, 'c.pdf'), pdfSimples({ paginas: 1 }));
+    await fs.writeFile(path.join(dir, 'd.txt'), 'texto');
+
+    const esperado = (nomes) => `${nomes.map((n) => path.join(dir, n)).join('\n')}\n`;
+
+    const r = rodar(['listar', dir]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, esperado(['a.jpg', 'b.png', 'c.pdf', 'd.txt']));
+
+    const rImg = rodar(['listar', dir, '--imagens']);
+    assert.equal(rImg.status, 0, rImg.stderr);
+    assert.equal(rImg.stdout, esperado(['a.jpg', 'b.png']));
+
+    const rPdf = rodar(['listar', dir, '--pdfs']);
+    assert.equal(rPdf.status, 0, rPdf.stderr);
+    assert.equal(rPdf.stdout, esperado(['c.pdf']));
+
+    const rTudo = rodar(['listar', dir, '--tudo']);
+    assert.equal(rTudo.status, 0, rTudo.stderr);
+    assert.equal(rTudo.stdout, r.stdout);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('listar: pasta vazia, erros de uso e opções incompatíveis', async () => {
+  const dir = await pastaTemporaria();
+  try {
+    const rVazia = rodar(['listar', dir]);
+    assert.equal(rVazia.status, 0, rVazia.stderr);
+    assert.equal(rVazia.stdout, '');
+
+    const rSemPasta = rodar(['listar']);
+    assert.equal(rSemPasta.status, 3);
+    assert.match(rSemPasta.stderr, /USO:/);
+
+    const rNaoExiste = rodar(['listar', path.join(dir, 'nao-existe')]);
+    assert.equal(rNaoExiste.status, 3);
+    assert.match(rNaoExiste.stderr, /DIRETORIO_NAO_ENCONTRADO:/);
+
+    const rConflito = rodar(['listar', dir, '--imagens', '--pdfs']);
+    assert.equal(rConflito.status, 3);
+    assert.match(rConflito.stderr, /USO:/);
+
+    const rOpcao = rodar(['listar', dir, '-o', path.join(dir, 'x.pdf')]);
+    assert.equal(rOpcao.status, 3);
+    assert.match(rOpcao.stderr, /USO:/);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ordenar: imprime os argumentos em ordem alfabética, um por linha', () => {
+  const r = rodar([
+    'ordenar',
+    'Parcela 10.png',
+    'banana.txt',
+    'Parcela 02.png',
+    'Água.pdf',
+    'Parcela 01.png',
+  ]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, 'Água.pdf\nbanana.txt\nParcela 01.png\nParcela 02.png\nParcela 10.png\n');
+
+  const rVazio = rodar(['ordenar']);
+  assert.equal(rVazio.status, 3);
+  assert.match(rVazio.stderr, /USO:/);
+
+  const rOpcao = rodar(['ordenar', 'b', 'a', '--natural']);
+  assert.equal(rOpcao.status, 3);
+  assert.match(rOpcao.stderr, /USO:/);
+});

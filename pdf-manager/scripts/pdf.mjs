@@ -6,6 +6,8 @@
  *        [--natural] [--margem MM] [--dpi N] [--sobrescrever] [--exit-zero]
  *   node pdf.mjs mesclar <a.pdf> <b.pdf> [...] -o saida.pdf
  *        [--sobrescrever] [--exit-zero]
+ *   node pdf.mjs listar <pasta> [--tudo | --imagens | --pdfs]
+ *   node pdf.mjs ordenar <arq1> [arq2...]
  *   node pdf.mjs doctor
  *
  * O script decide; o modelo só monta o comando e relata a saída. Só lê as
@@ -20,6 +22,7 @@ import process from 'node:process';
 import zlib from 'node:zlib';
 
 import { ErroPdf, ErroUso } from './lib/erros.mjs';
+import { listarArquivos, ordenarAlfabeticamente } from './lib/arquivos.mjs';
 import { decodificarImagem, dimensoesExibidas } from './lib/imagem.mjs';
 import { crc32 } from './lib/png.mjs';
 import { pdfDeImagens } from './lib/escrita_pdf.mjs';
@@ -32,11 +35,18 @@ const SAIDA = { OK: 0, INVALIDA: 1, ERRO: 3 };
 const AJUDA = `Uso:
   pdf.mjs imagem <img1> [img2...] -o saida.pdf [--natural] [--margem MM] [--dpi N] [--sobrescrever] [--exit-zero]
   pdf.mjs mesclar <a.pdf> <b.pdf> [...] -o saida.pdf [--sobrescrever] [--exit-zero]
+  pdf.mjs listar <pasta> [--tudo | --imagens | --pdfs]
+  pdf.mjs ordenar <arq1> [arq2...]
   pdf.mjs doctor
 
 Imagem (JPEG e PNG; uma página por imagem, na ordem dos argumentos):
   sem --natural: página A4 (retrato ou paisagem conforme a imagem), imagem encaixada e centralizada, margem padrão 10 mm
   --natural: página do tamanho da imagem (1 px = 1 pt; use --dpi N para outra escala)
+
+Listar e ordenar (não alteram arquivos):
+  listar imprime um caminho absoluto por linha, em ordem alfabética; filtro padrão --tudo,
+  --imagens (JPEG/PNG pelo conteúdo) ou --pdfs (cabeçalho %PDF-)
+  ordenar imprime os argumentos em ordem alfabética, um por linha
 
 Saída: 0 sucesso · 1 entrada inválida/não suportada · 3 erro de uso ou ambiente.`;
 
@@ -53,9 +63,11 @@ function analisarArgumentos(argv) {
     dpi: null,
     sobrescrever: false,
     exitZero: false,
+    filtro: null,
     ajuda: false,
   };
   const comValor = { '-o': 'saida', '--saida': 'saida', '--margem': 'margem', '--dpi': 'dpi' };
+  const filtrosPorOpcao = { '--tudo': 'tudo', '--imagens': 'imagens', '--pdfs': 'pdfs' };
   let fimDeOpcoes = false;
 
   for (let i = 0; i < argv.length; i++) {
@@ -66,6 +78,12 @@ function analisarArgumentos(argv) {
     }
     if (arg === '--') {
       fimDeOpcoes = true;
+    } else if (filtrosPorOpcao[arg]) {
+      const filtro = filtrosPorOpcao[arg];
+      if (opcoes.filtro && opcoes.filtro !== filtro) {
+        throw new ErroUso('escolha só um filtro: --tudo, --imagens ou --pdfs');
+      }
+      opcoes.filtro = filtro;
     } else if (arg === '--natural') {
       opcoes.natural = true;
     } else if (arg === '--sobrescrever') {
@@ -267,6 +285,40 @@ async function comandoMesclar(posicionais, opcoes) {
   return SAIDA.OK;
 }
 
+function recusarOpcoesProibidas(comando, opcoes, { aceitaFiltro = false } = {}) {
+  const proibidas = [];
+  if (opcoes.saida) proibidas.push('-o/--saida');
+  if (opcoes.natural) proibidas.push('--natural');
+  if (opcoes.dpi !== null) proibidas.push('--dpi');
+  if (opcoes.margem !== null) proibidas.push('--margem');
+  if (opcoes.sobrescrever) proibidas.push('--sobrescrever');
+  if (opcoes.filtro && !aceitaFiltro) proibidas.push('--tudo/--imagens/--pdfs');
+  if (proibidas.length > 0) {
+    throw new ErroUso(`${comando} não aceita ${proibidas.join(', ')}`);
+  }
+}
+
+async function comandoListar(posicionais, opcoes) {
+  if (posicionais.length !== 1) {
+    throw new ErroUso(
+      'informe exatamente uma pasta: pdf.mjs listar <pasta> [--tudo | --imagens | --pdfs]',
+    );
+  }
+  recusarOpcoesProibidas('listar', opcoes, { aceitaFiltro: true });
+  const caminhos = await listarArquivos(posicionais[0], { filtro: opcoes.filtro ?? 'tudo' });
+  if (caminhos.length > 0) process.stdout.write(`${caminhos.join('\n')}\n`);
+  return SAIDA.OK;
+}
+
+function comandoOrdenar(posicionais, opcoes) {
+  if (posicionais.length === 0) {
+    throw new ErroUso('informe ao menos um arquivo: pdf.mjs ordenar <arq1> [arq2...]');
+  }
+  recusarOpcoesProibidas('ordenar', opcoes);
+  process.stdout.write(`${ordenarAlfabeticamente(posicionais).join('\n')}\n`);
+  return SAIDA.OK;
+}
+
 function pngMinimo(largura = 2, altura = 2) {
   const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const chunk = (tipo, dados) => {
@@ -318,7 +370,19 @@ async function comandoDoctor() {
     const pdf2 = pdfDeImagens([imgJpg], { natural: true, dpi: 72 });
     const { pdf } = mesclarPdfs([pdf1, pdf2]);
     if (lerPdf(pdf).paginas.length !== 3) throw new Error('mesclagem devolveu contagem errada');
-    linhas.push('Auto-teste: imagem→PDF OK · mesclagem OK');
+
+    await fs.writeFile(path.join(temporario, 'teste.pdf'), pdf1);
+    await fs.writeFile(path.join(temporario, 'nota.txt'), 'texto');
+    const todos = await listarArquivos(temporario, { filtro: 'tudo' });
+    const imagens = await listarArquivos(temporario, { filtro: 'imagens' });
+    const pdfs = await listarArquivos(temporario, { filtro: 'pdfs' });
+    if (todos.length !== 4 || imagens.length !== 2 || pdfs.length !== 1) {
+      throw new Error('listagem devolveu resultado errado');
+    }
+    if (ordenarAlfabeticamente(['b', 'a', 'c']).join('') !== 'abc') {
+      throw new Error('ordenação devolveu resultado errado');
+    }
+    linhas.push('Auto-teste: imagem→PDF OK · mesclagem OK · listagem OK · ordenação OK');
   } catch (erro) {
     linhas.push(`Auto-teste FALHOU: ${erro.message}`);
     falhou = true;
@@ -353,6 +417,10 @@ async function principal() {
         return await comandoImagem(posicionais, opcoes);
       case 'mesclar':
         return await comandoMesclar(posicionais, opcoes);
+      case 'listar':
+        return await comandoListar(posicionais, opcoes);
+      case 'ordenar':
+        return comandoOrdenar(posicionais, opcoes);
       case 'doctor':
         return await comandoDoctor();
       default:
