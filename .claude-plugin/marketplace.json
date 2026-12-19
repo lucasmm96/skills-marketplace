@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "lucasmm96",
-      "description": "Confere deterministicamente pares boleto × comprovante numa pasta: código de barras, dígitos verificadores e valor. O script decide; o modelo só transcreve o que o OCR não deu conta.",
+      "description": "Skills de lucasmm96: conferência determinística de boleto × comprovante e utilitários de PDF (imagem→PDF e mesclagem), com scripts que decidem e o modelo só relata.",
       "category": "productivity",
       "source": "./"
     }

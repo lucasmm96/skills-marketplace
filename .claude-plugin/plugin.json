@@ -1,18 +1,22 @@
 {
   "name": "lucasmm96",
-  "version": "1.0.0",
-  "description": "Confere deterministicamente pares boleto × comprovante numa pasta: código de barras, dígitos verificadores e valor. O script decide; o modelo só transcreve o que o OCR não deu conta.",
+  "version": "1.1.0",
+  "description": "Skills de lucasmm96: conferência determinística de boleto × comprovante e utilitários de PDF (imagem→PDF e mesclagem), com scripts que decidem e o modelo só relata.",
   "author": {
     "name": "lucasmm96"
   },
   "skills": [
-    "./boleto-x-comprovante"
+    "./boleto-x-comprovante",
+    "./pdf-manager"
   ],
   "keywords": [
     "boleto",
     "comprovante",
     "conferencia",
     "financeiro",
-    "ocr"
+    "ocr",
+    "pdf",
+    "imagem",
+    "mesclar"
   ]
 }
