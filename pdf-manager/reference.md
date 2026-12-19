@@ -9,6 +9,8 @@ os detalhes para quando algo precisa ser investigado.
 pdf.mjs imagem <img1> [img2...] -o saida.pdf [--natural] [--margem MM] [--dpi N]
      [--sobrescrever] [--exit-zero]
 pdf.mjs mesclar <a.pdf> <b.pdf> [...] -o saida.pdf [--sobrescrever] [--exit-zero]
+pdf.mjs listar <pasta> [--tudo | --imagens | --pdfs]
+pdf.mjs ordenar <arq1> [arq2...]
 pdf.mjs doctor
 ```
 
@@ -19,8 +21,24 @@ pdf.mjs doctor
   `--dpi` sem `--natural` e `--margem` com `--natural` são erro de uso.
 - `mesclar`: páginas de cada arquivo na ordem dos argumentos. Entradas
   repetidas são permitidas (viram páginas repetidas com objetos próprios).
-- `-o/--saida` obrigatório. Sem `--sobrescrever`, saída existente é recusada.
-  Saída igual a qualquer entrada é sempre recusada. `--` encerra as opções.
+- `listar`: arquivos regulares da pasta indicada (não entra em subpastas),
+  caminhos absolutos, um por linha, já em ordem alfabética; pasta vazia ou
+  sem correspondência imprime nada e sai 0. `--tudo` (padrão) lista todos;
+  `--imagens` mantém JPEG/PNG reconhecidos pelos magic bytes; `--pdfs` mantém
+  arquivos com `%PDF-` nos primeiros 1024 bytes (mesma regra do leitor). Só o
+  cabeçalho de cada arquivo é lido (até 1024 bytes). Não aceita `-o`,
+  `--natural`, `--dpi`, `--margem` nem `--sobrescrever`; filtros diferentes
+  juntos (`--imagens --pdfs`) são erro de uso. Falha de leitura de um arquivo
+  é `ERRO_IO` com o caminho, não é omitida em silêncio.
+- `ordenar`: imprime os argumentos em ordem alfabética, um por linha, sem
+  tocar em arquivos nem validar existência. Usa `Intl.Collator` pt-BR
+  (`numeric: true`, `sensitivity: 'base'`) com desempate por code unit:
+  caixa e acento não mudam a ordem principal, números são naturais (`2` antes
+  de `10`) e o resultado não depende da ordem de leitura da pasta. Não aceita
+  opções além de `--` (fim das opções) e `--exit-zero`.
+- `-o/--saida` obrigatório em `imagem` e `mesclar`. Sem `--sobrescrever`,
+  saída existente é recusada. Saída igual a qualquer entrada é sempre recusada.
+  `--` encerra as opções.
 - `--exit-zero` faz erro de entrada (código 1) sair 0; erro de uso/ambiente
   continua 3.
 
@@ -164,7 +182,9 @@ ficam sem ação/destino. Se o PDF de entrada tinha criptografia, é recusado.
 
 ## Arquivos de apoio
 
-- `scripts/pdf.mjs` — o CLI (`imagem`, `mesclar`, `doctor`).
+- `scripts/pdf.mjs` — o CLI (`imagem`, `mesclar`, `listar`, `ordenar`,
+  `doctor`).
+- `scripts/lib/arquivos.mjs` — ordenação pt-BR e listagem por conteúdo.
 - `scripts/lib/erros.mjs` — `ErroPdf` e `ErroUso` com código estável.
 - `scripts/lib/png.mjs` — CRC32, filtros/preditor PNG e decodificação de PNG.
 - `scripts/lib/imagem.mjs` — sniff, JPEG/Exif, PNG normalizado e geometria.
