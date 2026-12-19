@@ -3,14 +3,18 @@
 Utilitários de PDF com scripts determinísticos, sem dependências além do
 Node.js:
 
-1. **imagem → PDF** — junta imagens JPEG e PNG num PDF, uma página por imagem,
+1. **pasta → PDF** — junta numa saída só as imagens e os PDFs de uma pasta, em
+   ordem alfabética e sem arquivos temporários. É o comando para "essa pasta
+   inteira vira um PDF".
+2. **imagem → PDF** — junta imagens JPEG e PNG num PDF, uma página por imagem,
    na ordem dos argumentos. Padrão A4 (retrato ou paisagem conforme a imagem,
    encaixada e centralizada) ou do tamanho natural da imagem.
-2. **mesclar** — junta arquivos PDF num só, na ordem dos argumentos.
-3. **listar** — lista os arquivos de uma pasta (todos, só imagens ou só PDFs)
-   em ordem alfabética, um caminho absoluto por linha, para montar o próximo
-   comando sem gastar tokens com `ls`/`dir` nem ordenação no modelo.
-4. **ordenar** — imprime uma lista de arquivos em ordem alfabética, um por
+3. **mesclar** — junta PDFs e imagens num só, na ordem dos argumentos.
+4. **listar** — lista os arquivos de uma ou mais pastas (todos, só imagens ou
+   só PDFs) em ordem alfabética, um caminho absoluto por linha, para montar o
+   próximo comando sem gastar tokens com `ls`/`dir` nem ordenação no modelo.
+   Com `--com-tipo`, cada linha diz se o arquivo é imagem, PDF ou outro.
+5. **ordenar** — imprime uma lista de arquivos em ordem alfabética, um por
    linha, sem tocar nos arquivos.
 
 O script decide; o modelo só monta o comando e relata. Toda a transformação é
@@ -59,6 +63,9 @@ Instalado pelo marketplace, a invocação leva o prefixo do plugin:
 ## Uso
 
 ```bash
+# uma pasta inteira (imagens e/ou PDFs) → um único PDF, em ordem alfabética
+node scripts/pdf.mjs pasta <pasta> -o saida.pdf
+
 # imagens → PDF (A4, margem 10 mm)
 node scripts/pdf.mjs imagem <img1> [img2...] -o saida.pdf
 
@@ -68,11 +75,14 @@ node scripts/pdf.mjs imagem <img1> [img2...] -o saida.pdf --natural
 # modo natural com outra escala (96 dpi)
 node scripts/pdf.mjs imagem <img1> [img2...] -o saida.pdf --natural --dpi 96
 
-# PDFs → PDF
-node scripts/pdf.mjs mesclar <a.pdf> <b.pdf> [...] -o saida.pdf
+# PDFs e imagens → PDF, na ordem dos argumentos
+node scripts/pdf.mjs mesclar <a.pdf> <foto.jpg> <b.pdf> [...] -o saida.pdf
 
-# listar arquivos da pasta (todos, só imagens ou só PDFs), já ordenados
-node scripts/pdf.mjs listar <pasta> [--tudo | --imagens | --pdfs]
+# listar arquivos de uma ou mais pastas (todos, só imagens ou só PDFs), já ordenados
+node scripts/pdf.mjs listar <pasta> [outra pasta...] [--tudo | --imagens | --pdfs]
+
+# o mesmo, dizendo o tipo de cada arquivo: IMG, PDF ou OUTRO
+node scripts/pdf.mjs listar <pasta> --com-tipo
 
 # ordenar uma lista de arquivos (um por linha)
 node scripts/pdf.mjs ordenar <arq1> [arq2...]
@@ -85,14 +95,41 @@ Opções:
 
 | Opção | Para que serve |
 |---|---|
-| `-o`, `--saida ARQ` | Caminho de saída (obrigatório em `imagem` e `mesclar`) |
-| `--tudo` / `--imagens` / `--pdfs` | Filtro de `listar`: todos (padrão), JPEG/PNG ou PDF pelo conteúdo |
-| `--natural` | Página do tamanho da imagem em pontos (1 px = 1 pt); só em `imagem` |
+| `-o`, `--saida ARQ` | Caminho de saída (obrigatório em `imagem`, `mesclar` e `pasta`) |
+| `--tudo` / `--imagens` / `--pdfs` | Filtro de `listar`: todos (padrão), imagens ou PDFs, pelo conteúdo |
+| `--com-tipo` | `listar`: antecede cada caminho com `IMG`, `PDF` ou `OUTRO` |
+| `--ignorar-outros` | `pasta`: deixa de fora o que não é imagem nem PDF (e lista o que ficou de fora) |
+| `--natural` | Página do tamanho da imagem em pontos (1 px = 1 pt) |
 | `--dpi N` | Escala no modo natural (padrão 72); exige `--natural` |
-| `--margem MM` | Margem da página A4 em mm (padrão 10); só em `imagem` sem `--natural` |
+| `--margem MM` | Margem da página A4 em mm (padrão 10); sem `--natural` |
 | `--sobrescrever` | Substitui a saída se ela já existir (sem isso, recusa) |
 | `--exit-zero` | Sai com 0 mesmo em entrada inválida/não suportada |
 | `-h`, `--help` | Mostra a ajuda |
+
+`--natural`, `--dpi` e `--margem` definem a página criada a partir de uma
+imagem. Em `mesclar` e `pasta` valem só para as imagens (as páginas dos PDFs
+de entrada não mudam) e dão erro de uso quando não há nenhuma imagem.
+
+### Pasta → PDF único
+
+`pasta` junta numa saída só os arquivos regulares da pasta indicada, sem
+entrar em subpastas e em ordem alfabética: cada imagem (JPEG/PNG) vira uma
+página e cada PDF entra com todas as suas páginas, intercalados pelo nome do
+arquivo original. Não cria intermediários — a imagem vira página em memória —,
+não altera a pasta de origem e termina com `Verificado: OK`.
+
+- O tipo vem do conteúdo, não da extensão. Arquivo que não é imagem nem PDF é
+  erro `ARQUIVO_NAO_SUPORTADO`, com a lista completa; com `--ignorar-outros`
+  esses arquivos ficam de fora e aparecem no relatório.
+- A saída pode ficar fora da pasta, ou num nome que ainda não existe dentro
+  dela. Um arquivo que já existe na pasta conta como entrada e nunca é
+  sobrescrito.
+- Se a pasta tiver subpastas, o comando avisa em stderr que elas não entraram.
+- Várias pastas independentes: uma chamada por pasta, cada uma com a sua
+  saída.
+
+`mesclar` aceita as mesmas imagens, mas segue a ordem dos argumentos: use
+quando a ordem não for a alfabética ou quando a lista não for a pasta inteira.
 
 ### Listar e ordenar
 
@@ -100,9 +137,17 @@ Opções:
 vazia ou sem correspondência imprime nada e sai 0. O filtro olha o conteúdo,
 não a extensão: `--imagens` aceita JPEG/PNG reconhecidos pelos magic bytes (os
 mesmos que `imagem` aceita) e `--pdfs` aceita arquivos com cabeçalho `%PDF-`
-nos primeiros 1024 bytes (a mesma regra do leitor). A pasta é lida sem entrar
-em subpastas e só o cabeçalho de cada arquivo é aberto. `listar` não recebe
-`-o`; `--tudo`, `--imagens` e `--pdfs` são exclusivos entre si.
+nos primeiros 1024 bytes (a mesma regra do leitor) que não começam com
+assinatura de imagem. A pasta é lida sem entrar em subpastas e só o cabeçalho
+de cada arquivo é aberto. `listar` não recebe `-o`; `--tudo`, `--imagens` e
+`--pdfs` são exclusivos entre si.
+
+Com `--com-tipo`, cada linha ganha o tipo na frente: `IMG`, `PDF` ou `OUTRO`
+(que não é imagem nem PDF). É a mesma classificação que `mesclar` e `pasta`
+usam, então o que aparece como `IMG` ou `PDF` é o que eles aceitam. Com mais
+de uma pasta, cada grupo vem sob um cabeçalho `## <pasta>`. Quando a pasta tem
+subpastas, sai em stderr o aviso `Aviso: N subpastas ignoradas em <pasta> …`;
+a saída padrão não muda.
 
 `ordenar` imprime os argumentos recebidos em ordem alfabética, um por linha,
 sem tocar em arquivos nem validar existência. A ordem é pt-BR (via
@@ -112,7 +157,8 @@ desfeito por code unit.
 
 Regras de segurança:
 
-- A saída nunca pode ser uma das entradas, nem com `--sobrescrever`.
+- A saída nunca pode ser uma das entradas, nem com `--sobrescrever`. Em
+  `pasta`, todos os arquivos da pasta de origem contam como entradas.
 - Sem `--sobrescrever`, uma saída existente é recusada e fica intacta.
 - A gravação é atômica: arquivo temporário no diretório de destino, rename só
   depois de reabrir e verificar a saída; temporário apagado em erro.
@@ -152,6 +198,19 @@ Páginas: 7 (2 + 1 + 4)
   3. c.pdf — 4 páginas
 Tamanho: 480 KB · Verificado: OK
 ```
+
+```
+PDF criado: C:\...\pasta.pdf
+Pasta: C:\...\documentos · Arquivos: 3 (1 PDF + 2 imagens)
+Páginas: 4 (1 + 2 + 1)
+  1. foto.jpg — JPEG 4032×3024 — A4 paisagem
+  2. relatorio.pdf — 2 páginas
+  3. print.png — PNG 1280×720 — A4 paisagem
+Ignorados (não são imagem nem PDF): nota.txt
+Tamanho: 1,8 MB · Verificado: OK
+```
+
+A linha `Ignorados …` só aparece com `--ignorar-outros`.
 
 ## Formatos de imagem
 
@@ -200,9 +259,10 @@ Detalhes de estruturas, códigos de erro e mapa dos arquivos estão em
 ## Privacidade
 
 - O script **só lê** os arquivos de entrada e **só escreve** o caminho de
-  saída (mais um temporário no mesmo diretório, apagado em seguida). `listar`
-  e `ordenar` não escrevem nada; `listar` abre só os primeiros 1024 bytes de
-  cada arquivo.
+  saída (mais um temporário no mesmo diretório, apagado em seguida). `mesclar`
+  e `pasta` não criam arquivos intermediários: a imagem vira página em memória.
+  `listar` e `ordenar` não escrevem nada; `listar` abre só os primeiros 1024
+  bytes de cada arquivo.
 - Não acessa a rede, não guarda cache, não grava nomes de arquivo nem data
   dentro do PDF.
 - A saída nunca pode apontar para uma entrada.
@@ -223,10 +283,14 @@ Cobrem: decodificação PNG (todos os filtros, tipos de cor, alpha e tRNS),
 marcadores e EXIF de JPEG, geometria A4/natural e as oito orientações,
 serialização e xref, leitor PDF (classico, xref stream, object streams,
 `/Prev`, tombstone, criptografia, erros), mesclagem (ordem, colisão de números
-entre documentos, herança, anotações, filtros desconhecidos, determinismo),
-listagem por conteúdo e ordenação pt-BR (caixa, acento, números naturais,
-subpastas ignoradas), o CLI (códigos de saída, sobrescrita, atomicidade,
-caminhos com espaço/acento), o `doctor` e a guarda anti-PII.
+entre documentos, herança, anotações, filtros desconhecidos, determinismo) e
+mesclagem de PDFs com imagens (página igual à do `imagem`), `pasta` (ordem
+intercalada, três pastas com uma chamada cada, arquivos não reconhecidos,
+saída dentro da pasta, subpastas), classificação por conteúdo, listagem
+(`--com-tipo`, várias pastas) e ordenação pt-BR (caixa, acento, números
+naturais, empate de nome-base, subpastas ignoradas), o CLI (códigos de saída,
+sobrescrita, atomicidade, caminhos com espaço/acento), o `doctor` e a guarda
+anti-PII.
 
 Nenhum teste depende de rede, ferramenta externa ou documento real.
 
@@ -238,7 +302,12 @@ Nenhum teste depende de rede, ferramenta externa ou documento real.
   reconstruído.
 - **Sem criptografia**: PDF protegido por senha (mesmo vazia) é recusado.
 - **Sem imagens além de JPEG/PNG**: BMP, GIF, TIFF, WebP, HEIC dão
-  `FORMATO_NAO_SUPORTADO`.
+  `FORMATO_NAO_SUPORTADO` no `imagem`. No `pasta` são recusados como "não é
+  imagem nem PDF"; no `mesclar` são lidos como PDF e falham com
+  `PDF_INVALIDO`.
+- **`pasta` é a pasta inteira ou nada**: não entra em subpastas, não tem
+  filtro (para escolher arquivos, use `listar` e `mesclar`) e recusa o que não
+  é imagem nem PDF, a menos que se use `--ignorar-outros`.
 - **PNG entrelaçado** (Adam7) e **JPEG CMYK** não são suportados.
 - **Sem preservação de formulários/bookmarks/anexos/assinaturas** na mescla.
 - **Saída A4**: sem `--natural` a imagem é encaixada na página, nunca

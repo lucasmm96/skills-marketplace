@@ -8,7 +8,7 @@ autocontida. A raiz é o plugin `lucasmm96` (o `plugin.json` lista os skills).
 | Skill | Invocação | O que faz |
 |---|---|---|
 | [`boleto-x-comprovante`](./boleto-x-comprovante) | `/lucasmm96:boleto-x-comprovante` | Confere deterministicamente pares boleto × comprovante numa pasta: código de barras, dígitos verificadores e valor. O script decide; o modelo só transcreve o que o OCR não deu conta. |
-| [`pdf-manager`](./pdf-manager) | `/lucasmm96:pdf-manager` | Converte imagens (JPEG/PNG) em PDF, mescla arquivos PDF e lista/ordena arquivos de uma pasta com scripts determinísticos, sem dependências além do Node. O script decide; o modelo só monta o comando e relata. |
+| [`pdf-manager`](./pdf-manager) | `/lucasmm96:pdf-manager` | Junta uma pasta inteira (imagens e PDFs) num único PDF em ordem alfabética, converte imagens (JPEG/PNG) em PDF, mescla PDFs e imagens e lista/ordena arquivos com scripts determinísticos, sem dependências além do Node. O script decide; o modelo só monta o comando e relata. |
 
 ## Como instalar
 
