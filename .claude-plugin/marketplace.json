@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "lucasmm96",
-      "description": "Skills de lucasmm96: conferência determinística de boleto × comprovante e utilitários de PDF (imagem→PDF, mesclagem, listagem e ordenação de arquivos), com scripts que decidem e o modelo só relata.",
+      "description": "Skills de lucasmm96: conferência determinística de boleto × comprovante e utilitários de PDF (pasta inteira → PDF único em ordem alfabética, imagem→PDF, mesclagem de PDFs e imagens, listagem e ordenação de arquivos), com scripts que decidem e o modelo só relata.",
       "category": "productivity",
       "source": "./"
     }
