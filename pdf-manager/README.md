@@ -1,0 +1,214 @@
+# pdf-manager
+
+Utilitários de PDF com scripts determinísticos, sem dependências além do
+Node.js:
+
+1. **imagem → PDF** — junta imagens JPEG e PNG num PDF, uma página por imagem,
+   na ordem dos argumentos. Padrão A4 (retrato ou paisagem conforme a imagem,
+   encaixada e centralizada) ou do tamanho natural da imagem.
+2. **mesclar** — junta arquivos PDF num só, na ordem dos argumentos.
+
+O script decide; o modelo só monta o comando e relata. Toda a transformação é
+feita por código: JPEG entra cru (sem recomprimir), PNG é decodificado em JS e
+os PDFs são lidos/escritos em Node puro, com `node:zlib` como única biblioteca
+externa — o próprio Node a traz.
+
+## Requisitos
+
+Node.js **18 ou mais novo**, só isso. Não precisa de qpdf, poppler, Ghostscript,
+ImageMagick, Python nem rede. O mesmo comando funciona igual em Windows, Linux
+e macOS.
+
+```bash
+node scripts/pdf.mjs doctor
+```
+
+Mostra o sistema, a versão do Node, o backend (nativo) e roda um auto-teste com
+imagem→PDF e mesclagem em diretório temporário (apagado em seguida).
+
+## Como instalar
+
+Copie a pasta inteira para o diretório de skills:
+
+```bash
+cp -r pdf-manager ~/.claude/skills/
+```
+
+No Windows, `~/.claude/skills` é `C:\Users\<você>\.claude\skills`.
+
+Para atualizar, **apague a pasta instalada e copie de novo** — symlink nativo
+falha no Windows.
+
+Ou, direto do marketplace deste repositório:
+
+```
+/plugin install lucasmm96 --marketplace lucasmm96/skills-marketplace
+```
+
+Instalado pelo marketplace, a invocação leva o prefixo do plugin:
+
+```
+/lucasmm96:pdf-manager imagem foto.jpg print.png -o documento.pdf
+```
+
+## Uso
+
+```bash
+# imagens → PDF (A4, margem 10 mm)
+node scripts/pdf.mjs imagem <img1> [img2...] -o saida.pdf
+
+# imagens → PDF com a página do tamanho da imagem (1 px = 1 pt)
+node scripts/pdf.mjs imagem <img1> [img2...] -o saida.pdf --natural
+
+# modo natural com outra escala (96 dpi)
+node scripts/pdf.mjs imagem <img1> [img2...] -o saida.pdf --natural --dpi 96
+
+# PDFs → PDF
+node scripts/pdf.mjs mesclar <a.pdf> <b.pdf> [...] -o saida.pdf
+
+# diagnóstico e auto-teste
+node scripts/pdf.mjs doctor
+```
+
+Opções:
+
+| Opção | Para que serve |
+|---|---|
+| `-o`, `--saida ARQ` | Caminho de saída (obrigatório) |
+| `--natural` | Página do tamanho da imagem em pontos (1 px = 1 pt); só em `imagem` |
+| `--dpi N` | Escala no modo natural (padrão 72); exige `--natural` |
+| `--margem MM` | Margem da página A4 em mm (padrão 10); só em `imagem` sem `--natural` |
+| `--sobrescrever` | Substitui a saída se ela já existir (sem isso, recusa) |
+| `--exit-zero` | Sai com 0 mesmo em entrada inválida/não suportada |
+| `-h`, `--help` | Mostra a ajuda |
+
+Regras de segurança:
+
+- A saída nunca pode ser uma das entradas, nem com `--sobrescrever`.
+- Sem `--sobrescrever`, uma saída existente é recusada e fica intacta.
+- A gravação é atômica: arquivo temporário no diretório de destino, rename só
+  depois de reabrir e verificar a saída; temporário apagado em erro.
+- A saída é determinística: mesma entrada + mesmos argumentos + mesmo runtime
+  do Node → os mesmos bytes no PDF (sem datas, sem aleatoriedade, ordem fixa).
+  O zlib embutido no Node pode mudar entre versões do Node, então bytes
+  idênticos valem para o mesmo runtime.
+
+### Códigos de saída
+
+| Código | Significado |
+|---|---|
+| 0 | PDF criado e verificado |
+| 1 | entrada inválida ou não suportada (formato, PDF criptografado, PDF corrompido) |
+| 3 | erro de uso ou ambiente (argumentos, arquivo não encontrado, saída existente, E/S, verificação) |
+
+Erros saem em stderr com código estável: `PDF_CRIPTOGRAFADO: segredo.pdf está
+protegido/criptografado...`.
+
+### Saída
+
+Poucas linhas, com o que foi verificado:
+
+```
+PDF criado: C:\...\documento.pdf
+Páginas: 2
+  1. foto.jpg — JPEG 4032×3024 — A4 paisagem
+  2. print.png — PNG 1280×720 — A4 paisagem
+Tamanho: 1,8 MB · Verificado: OK
+```
+
+```
+PDF criado: C:\...\unido.pdf
+Páginas: 7 (2 + 1 + 4)
+  1. a.pdf — 2 páginas
+  2. b.pdf — 1 página
+  3. c.pdf — 4 páginas
+Tamanho: 480 KB · Verificado: OK
+```
+
+## Formatos de imagem
+
+- **JPEG** — 8 bits, 1 componente (cinza) ou 3 (RGB); baseline, estendido ou
+  progressivo. Os bytes originais entram com `/DCTDecode`, sem recomprimir.
+  A orientação EXIF (1–8) é aplicada na geometria da página. CMYK/YCCK, 12
+  bits, sem perda/aritmético são recusados.
+- **PNG** — não entrelaçado; tipos de cor 0 (cinza), 2 (RGB), 3 (paleta), 4
+  (cinza+alpha), 6 (RGBA); bit depths 1/2/4/8 e 16 (guardado o byte alto);
+  todos os filtros de linha; `tRNS` de paleta e por cor. Alpha vira `/SMask`
+  (omitido se todo opaco). O PNG é recompactado com zlib (por isso o PDF pode
+  ficar maior que o PNG original). Entrelaçado (Adam7) e CRC incorreto são
+  recusados. Gama/ICC são ignorados.
+- O formato é identificado pelo conteúdo (magic bytes), não pela extensão.
+
+## PDFs na mesclagem
+
+O leitor cobre o que aparece em PDFs reais:
+
+- xref clássica e xref stream (PDF 1.5+), cadeia `/Prev` (atualizações
+  incrementais), `/XRefStm` híbrido;
+- object streams (`/ObjStm`), preditores PNG (`/Predictor 10..15`),
+  `/Length` indireto;
+- árvore de páginas com herança de `/MediaBox`, `/CropBox`, `/Resources` e
+  `/Rotate` materializada em cada página;
+- streams desconhecidos são copiados ainda codificados — só xref stream e
+  object streams precisam de FlateDecode.
+
+É recusado: PDF criptografado (inclusive com senha vazia), xref/offset/Length
+incorreto, estrutura sem xref válida (não tenta reparar), filtro não suportado
+onde a decodificação é necessária.
+
+A saída é um PDF 1.7 (ou a versão da entrada, se maior) com xref clássica,
+objetos achatados e sem metadados de data.
+
+O que **não** é preservado na mesclagem: catálogo antigo, sumário/bookmarks,
+anexos, formulários (AcroForm), assinaturas, marcação/estrutura de tags,
+destinos nomeados e metadados de documento. Anotações visuais (notas, marcas,
+estampas etc.) são mantidas com aparência, mas sem ações/destinos; widgets de
+formulário, assinaturas, anexos, mídia e popups são removidos. Links perdem
+ação e destino. Conteúdo, fontes, imagens, recursos e aparências vão junto.
+
+Detalhes de estruturas, códigos de erro e mapa dos arquivos estão em
+[`reference.md`](./reference.md).
+
+## Privacidade
+
+- O script **só lê** os arquivos de entrada e **só escreve** o caminho de
+  saída (mais um temporário no mesmo diretório, apagado em seguida).
+- Não acessa a rede, não guarda cache, não grava nomes de arquivo nem data
+  dentro do PDF.
+- A saída nunca pode apontar para uma entrada.
+
+Este repositório é possivelmente público, então **nenhum dado real mora aqui**.
+As fixtures dos testes são sintéticas, geradas em código (PNG, JPEG e PDFs
+montados byte a byte). A guarda `tests/sem_pii.test.mjs` falha se algum arquivo
+passar a conter CPF, CNPJ, código de barras de banco real, e-mail ou caminho de
+máquina de alguém.
+
+## Testes
+
+```bash
+node --test
+```
+
+Cobrem: decodificação PNG (todos os filtros, tipos de cor, alpha e tRNS),
+marcadores e EXIF de JPEG, geometria A4/natural e as oito orientações,
+serialização e xref, leitor PDF (classico, xref stream, object streams,
+`/Prev`, tombstone, criptografia, erros), mesclagem (ordem, colisão de números
+entre documentos, herança, anotações, filtros desconhecidos, determinismo),
+o CLI (códigos de saída, sobrescrita, atomicidade, caminhos com espaço/acento),
+o `doctor` e a guarda anti-PII.
+
+Nenhum teste depende de rede, ferramenta externa ou documento real.
+
+## Limites conhecidos
+
+- **Tudo em memória**: arquivos muito grandes (centenas de MB de PDF ou
+  imagens com muitos megapixels) podem estourar a memória; não há streaming.
+- **Sem reparo de PDF**: um PDF com xref/offset errado é recusado, não
+  reconstruído.
+- **Sem criptografia**: PDF protegido por senha (mesmo vazia) é recusado.
+- **Sem imagens além de JPEG/PNG**: BMP, GIF, TIFF, WebP, HEIC dão
+  `FORMATO_NAO_SUPORTADO`.
+- **PNG entrelaçado** (Adam7) e **JPEG CMYK** não são suportados.
+- **Sem preservação de formulários/bookmarks/anexos/assinaturas** na mescla.
+- **Saída A4**: sem `--natural` a imagem é encaixada na página, nunca
+  ampliada além dela; não há opção de recorte/cover.
