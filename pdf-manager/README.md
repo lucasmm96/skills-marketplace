@@ -7,6 +7,11 @@ Node.js:
    na ordem dos argumentos. Padrão A4 (retrato ou paisagem conforme a imagem,
    encaixada e centralizada) ou do tamanho natural da imagem.
 2. **mesclar** — junta arquivos PDF num só, na ordem dos argumentos.
+3. **listar** — lista os arquivos de uma pasta (todos, só imagens ou só PDFs)
+   em ordem alfabética, um caminho absoluto por linha, para montar o próximo
+   comando sem gastar tokens com `ls`/`dir` nem ordenação no modelo.
+4. **ordenar** — imprime uma lista de arquivos em ordem alfabética, um por
+   linha, sem tocar nos arquivos.
 
 O script decide; o modelo só monta o comando e relata. Toda a transformação é
 feita por código: JPEG entra cru (sem recomprimir), PNG é decodificado em JS e
@@ -66,6 +71,12 @@ node scripts/pdf.mjs imagem <img1> [img2...] -o saida.pdf --natural --dpi 96
 # PDFs → PDF
 node scripts/pdf.mjs mesclar <a.pdf> <b.pdf> [...] -o saida.pdf
 
+# listar arquivos da pasta (todos, só imagens ou só PDFs), já ordenados
+node scripts/pdf.mjs listar <pasta> [--tudo | --imagens | --pdfs]
+
+# ordenar uma lista de arquivos (um por linha)
+node scripts/pdf.mjs ordenar <arq1> [arq2...]
+
 # diagnóstico e auto-teste
 node scripts/pdf.mjs doctor
 ```
@@ -74,13 +85,30 @@ Opções:
 
 | Opção | Para que serve |
 |---|---|
-| `-o`, `--saida ARQ` | Caminho de saída (obrigatório) |
+| `-o`, `--saida ARQ` | Caminho de saída (obrigatório em `imagem` e `mesclar`) |
+| `--tudo` / `--imagens` / `--pdfs` | Filtro de `listar`: todos (padrão), JPEG/PNG ou PDF pelo conteúdo |
 | `--natural` | Página do tamanho da imagem em pontos (1 px = 1 pt); só em `imagem` |
 | `--dpi N` | Escala no modo natural (padrão 72); exige `--natural` |
 | `--margem MM` | Margem da página A4 em mm (padrão 10); só em `imagem` sem `--natural` |
 | `--sobrescrever` | Substitui a saída se ela já existir (sem isso, recusa) |
 | `--exit-zero` | Sai com 0 mesmo em entrada inválida/não suportada |
 | `-h`, `--help` | Mostra a ajuda |
+
+### Listar e ordenar
+
+`listar` imprime um caminho absoluto por linha, em ordem alfabética; pasta
+vazia ou sem correspondência imprime nada e sai 0. O filtro olha o conteúdo,
+não a extensão: `--imagens` aceita JPEG/PNG reconhecidos pelos magic bytes (os
+mesmos que `imagem` aceita) e `--pdfs` aceita arquivos com cabeçalho `%PDF-`
+nos primeiros 1024 bytes (a mesma regra do leitor). A pasta é lida sem entrar
+em subpastas e só o cabeçalho de cada arquivo é aberto. `listar` não recebe
+`-o`; `--tudo`, `--imagens` e `--pdfs` são exclusivos entre si.
+
+`ordenar` imprime os argumentos recebidos em ordem alfabética, um por linha,
+sem tocar em arquivos nem validar existência. A ordem é pt-BR (via
+`Intl.Collator`): caixa e acento não alteram a comparação principal, números
+ficam em ordem natural (`Parcela 2` antes de `Parcela 10`) e o empate é
+desfeito por code unit.
 
 Regras de segurança:
 
@@ -172,7 +200,9 @@ Detalhes de estruturas, códigos de erro e mapa dos arquivos estão em
 ## Privacidade
 
 - O script **só lê** os arquivos de entrada e **só escreve** o caminho de
-  saída (mais um temporário no mesmo diretório, apagado em seguida).
+  saída (mais um temporário no mesmo diretório, apagado em seguida). `listar`
+  e `ordenar` não escrevem nada; `listar` abre só os primeiros 1024 bytes de
+  cada arquivo.
 - Não acessa a rede, não guarda cache, não grava nomes de arquivo nem data
   dentro do PDF.
 - A saída nunca pode apontar para uma entrada.
@@ -194,8 +224,9 @@ marcadores e EXIF de JPEG, geometria A4/natural e as oito orientações,
 serialização e xref, leitor PDF (classico, xref stream, object streams,
 `/Prev`, tombstone, criptografia, erros), mesclagem (ordem, colisão de números
 entre documentos, herança, anotações, filtros desconhecidos, determinismo),
-o CLI (códigos de saída, sobrescrita, atomicidade, caminhos com espaço/acento),
-o `doctor` e a guarda anti-PII.
+listagem por conteúdo e ordenação pt-BR (caixa, acento, números naturais,
+subpastas ignoradas), o CLI (códigos de saída, sobrescrita, atomicidade,
+caminhos com espaço/acento), o `doctor` e a guarda anti-PII.
 
 Nenhum teste depende de rede, ferramenta externa ou documento real.
 
