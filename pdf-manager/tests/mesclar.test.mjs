@@ -3,8 +3,11 @@ import test from 'node:test';
 
 import { ErroPdf, ErroUso } from '../scripts/lib/erros.mjs';
 import { tagDe } from '../scripts/lib/escrita_pdf.mjs';
+import { decodificarImagem } from '../scripts/lib/imagem.mjs';
 import { lerPdf } from '../scripts/lib/leitura_pdf.mjs';
-import { mesclarPdfs } from '../scripts/lib/mesclar.mjs';
+import { juntarPdfsEImagens, mesclarPdfs } from '../scripts/lib/mesclar.mjs';
+import { pdfDeImagens } from '../scripts/lib/escrita_pdf.mjs';
+import { montarJpeg, montarPng } from './fixtures/sintetico.mjs';
 import {
   pdfClassico,
   pdfCriptografado,
@@ -221,4 +224,93 @@ test('entradas criptografadas, corrompidas ou com referência pendente são recu
   );
 
   assert.throws(() => mesclarPdfs([]), ErroUso);
+});
+
+// ------------------------------------------------------------- PDFs + imagens
+
+const pngComAlpha = () =>
+  montarPng({
+    largura: 2,
+    altura: 2,
+    bitDepth: 8,
+    tipoCor: 6,
+    linhas: [Buffer.from([200, 0, 0, 128, 0, 200, 0, 255]), Buffer.from([0, 0, 200, 0, 200, 200, 200, 200])],
+  });
+
+/** O que define uma página de imagem: caixa, conteúdo, XObject e máscara (sem números de objeto). */
+function assinaturaDaPaginaDeImagem(doc, i) {
+  const pagina = doc.paginas[i].dict;
+  const conteudo = doc.resolverValor(pagina.Contents);
+  const imagem = doc.resolverValor(doc.resolverValor(pagina.Resources).XObject.Im0);
+  const { SMask, Length, ...dictImagem } = imagem.dict;
+  const mascara = SMask ? doc.resolverValor(SMask) : null;
+  return {
+    mediaBox: pagina.MediaBox,
+    conteudo: conteudo.dados,
+    imagem: { dict: dictImagem, dados: imagem.dados },
+    mascara: mascara ? { dict: { ...mascara.dict, Length: undefined }, dados: mascara.dados } : null,
+  };
+}
+
+test('juntarPdfsEImagens: imagens viram páginas iguais às do comando imagem, na ordem recebida', () => {
+  const pdf = pdfSimples({ paginas: 2 });
+  const jpeg = montarJpeg({ largura: 8, altura: 6, orientacao: 6 });
+  const png = pngComAlpha();
+  const resultado = juntarPdfsEImagens([pdf, jpeg, png], { nomes: ['a.pdf', 'b.jpg', 'c.png'] });
+  assert.equal(resultado.total, 4);
+  assert.deepEqual(resultado.paginasPorArquivo, [2, 1, 1]);
+  assert.deepEqual(resultado.itens.map((item) => item.tipo), ['pdf', 'imagem', 'imagem']);
+  assert.deepEqual(resultado.itens.map((item) => item.paginas), [2, 1, 1]);
+  assert.equal(resultado.itens[1].imagem.orientacao, 6, 'EXIF é preservado na geometria');
+
+  const doc = lerPdf(resultado.pdf);
+  assert.equal(conteudo(doc, 0), 'BT /F1 12 Tf (pagina 1) Tj ET');
+  assert.equal(conteudo(doc, 1), 'BT /F1 12 Tf (pagina 2) Tj ET');
+
+  // A página nascida de uma imagem é a mesma que o comando `imagem` criaria.
+  const opcoes = { natural: false, dpi: 72, margemMm: 10 };
+  const soJpeg = lerPdf(pdfDeImagens([decodificarImagem(jpeg)], opcoes));
+  const soPng = lerPdf(pdfDeImagens([decodificarImagem(png)], opcoes));
+  assert.deepEqual(assinaturaDaPaginaDeImagem(doc, 2), assinaturaDaPaginaDeImagem(soJpeg, 0));
+  assert.deepEqual(assinaturaDaPaginaDeImagem(doc, 3), assinaturaDaPaginaDeImagem(soPng, 0));
+  assert.ok(assinaturaDaPaginaDeImagem(doc, 3).mascara, 'alpha do PNG vira /SMask');
+  // Orientação 6 troca os lados: 8×6 é exibida como 6×8, logo página retrato.
+  assert.deepEqual(doc.paginas[2].dict.MediaBox, [0, 0, 595.276, 841.89]);
+
+  // Opções de página valem para as imagens e não mexem nas páginas dos PDFs.
+  const natural = lerPdf(juntarPdfsEImagens([pdf, jpeg], { imagens: { natural: true, dpi: 72 } }).pdf);
+  assert.deepEqual(natural.paginas[2].dict.MediaBox, [0, 0, 6, 8]);
+  assert.deepEqual(natural.paginas[0].dict.MediaBox, [0, 0, 612, 792]);
+
+  assert.deepEqual(juntarPdfsEImagens([pdf, jpeg, png]).pdf, resultado.pdf, 'determinístico');
+  const bruto = resultado.pdf.toString('latin1');
+  for (const nome of ['a.pdf', 'b.jpg', 'c.png']) {
+    assert.ok(!bruto.includes(nome), `nome do arquivo não entra no PDF: ${nome}`);
+  }
+});
+
+test('juntarPdfsEImagens: sem assinatura de imagem é PDF como antes; imagem inválida leva o nome', () => {
+  const pdf = pdfSimples();
+  // Contrato antigo preservado para entradas que não são imagem.
+  erro(
+    () => juntarPdfsEImagens([pdf, Buffer.from('não é nada')], { nomes: ['a.pdf', 'lixo.txt'] }),
+    'PDF_INVALIDO',
+  );
+  erro(() => juntarPdfsEImagens([pdfCriptografado()], { nomes: ['segredo.pdf'] }), 'PDF_CRIPTOGRAFADO');
+  assert.throws(
+    () => juntarPdfsEImagens([pdf, Buffer.from('%PDF-1.4 quebrado')], { nomes: ['a.pdf', 'quebrado.pdf'] }),
+    (e) => e instanceof ErroPdf && e.message.startsWith('quebrado.pdf:'),
+  );
+
+  // Assinatura de imagem com conteúdo inválido: erro da imagem, com o nome do arquivo.
+  const linhas = [Buffer.from([1, 2, 3, 4, 5, 6]), Buffer.from([7, 8, 9, 10, 11, 12])];
+  const crcQuebrado = montarPng({ largura: 2, altura: 2, bitDepth: 8, tipoCor: 2, linhas, quebrarCrc: true });
+  assert.throws(
+    () => juntarPdfsEImagens([pdf, crcQuebrado], { nomes: ['a.pdf', 'quebrada.png'] }),
+    (e) => e instanceof ErroPdf && e.codigo === 'PNG_INVALIDO' && e.message.startsWith('quebrada.png:'),
+  );
+  const entrelacado = montarPng({ largura: 2, altura: 2, bitDepth: 8, tipoCor: 2, linhas, entrelacado: 1 });
+  erro(() => juntarPdfsEImagens([pdf, entrelacado], { nomes: ['a.pdf', 'adam7.png'] }), 'PNG_INTERLACADO_NAO_SUPORTADO');
+
+  assert.throws(() => juntarPdfsEImagens([]), ErroUso);
 });

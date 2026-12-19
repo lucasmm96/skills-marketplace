@@ -9,10 +9,22 @@
  * O que fica de fora (documentado no README): catálogo antigo, sumário, anexos,
  * formulários, assinaturas, estrutura de tags e ações. Anotações visuais são
  * mantidas sem interatividade; widgets, anexos, mídia e popups são removidos.
+ *
+ * Imagens (JPEG/PNG) também entram na mesclagem: `juntarPdfsEImagens` converte
+ * cada uma numa página em memória, sem arquivo intermediário.
  */
 
 import { ErroPdf, ErroUso } from './erros.mjs';
-import { EscritorPdf, bytes, ehDict, nome, stream, tagDe } from './escrita_pdf.mjs';
+import {
+  EscritorPdf,
+  bytes,
+  ehDict,
+  nome,
+  pdfDeImagens,
+  stream,
+  tagDe,
+} from './escrita_pdf.mjs';
+import { decodificarImagem, detectarFormato } from './imagem.mjs';
 import { lerPdf } from './leitura_pdf.mjs';
 
 const CHAVES_PAGINA_RETIRADAS = new Set([
@@ -232,4 +244,52 @@ export function mesclarPdfs(buffers, opcoes = {}) {
     );
   }
   return { pdf, paginasPorArquivo, total: kids.length };
+}
+
+/**
+ * Mescla PDFs e imagens (JPEG/PNG) na ordem recebida, sem arquivos temporários.
+ *
+ * A entrada com assinatura de JPEG/PNG vira uma página em memória, com as
+ * mesmas regras de página do comando `imagem` (`opcoes.imagens`); o resto é
+ * lido como PDF, como em `mesclarPdfs` — por isso entradas só de PDF se
+ * comportam exatamente como antes, inclusive nos erros. A assinatura de imagem
+ * decide: é a mesma classificação de `listar --com-tipo` e de `pasta`.
+ *
+ * @param {Buffer[]} buffers
+ * @param {{nomes?: string[], imagens?: {natural?: boolean, dpi?: number, margemMm?: number}}} [opcoes]
+ *   `nomes` contextualiza erros com o nome do arquivo de origem.
+ * @returns {{pdf: Buffer, paginasPorArquivo: number[], total: number,
+ *            itens: Array<{tipo: 'pdf'|'imagem', paginas: number,
+ *                          imagem?: {formato: string, largura: number,
+ *                                   altura: number, orientacao: number}}>}}
+ *   `itens[i]` descreve a entrada `i` (uma imagem vira sempre 1 página).
+ */
+export function juntarPdfsEImagens(buffers, opcoes = {}) {
+  if (!Array.isArray(buffers) || buffers.length === 0) {
+    throw new ErroUso('informe ao menos um PDF ou imagem para mesclar');
+  }
+  const nomes = opcoes.nomes ?? [];
+  const itens = [];
+  const pdfs = buffers.map((buf, i) => {
+    if (detectarFormato(buf) === null) {
+      itens.push({ tipo: 'pdf', paginas: 0 });
+      return buf;
+    }
+    const prefixo = nomes[i] ? `${nomes[i]}: ` : '';
+    let imagem;
+    try {
+      imagem = decodificarImagem(buf);
+    } catch (erro) {
+      if (erro instanceof ErroPdf) throw new ErroPdf(erro.codigo, `${prefixo}${erro.message}`);
+      throw erro;
+    }
+    itens.push({ tipo: 'imagem', paginas: 1, imagem });
+    return pdfDeImagens([imagem], opcoes.imagens);
+  });
+
+  const { pdf, paginasPorArquivo, total } = mesclarPdfs(pdfs, { nomes });
+  itens.forEach((item, i) => {
+    if (item.tipo === 'pdf') item.paginas = paginasPorArquivo[i];
+  });
+  return { pdf, paginasPorArquivo, total, itens };
 }
