@@ -5,6 +5,9 @@
   "author": {
     "name": "lucasmm96"
   },
+  "skills": [
+    "./boleto-x-comprovante"
+  ],
   "keywords": [
     "boleto",
     "comprovante",
